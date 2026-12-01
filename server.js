@@ -72,6 +72,7 @@ function formatArgentinaDate(date) {
 const index_1 = require("./src/lib/scraper/index");
 const monitoring_1 = require("./src/lib/monitoring");
 const api_1 = require("./src/lib/monitoring/api");
+const product_origin_1 = require("./src/domain/product-origin");
 // CONFIG - with defaults and logging
 const SUPPLIER_URL = process.env.SUPPLIER_URL || 'https://jotakp.dyndns.org';
 const SUPPLIER_LOGIN_URL = process.env.SUPPLIER_LOGIN_URL || 'http://jotakp.dyndns.org/loginext.aspx';
@@ -522,8 +523,23 @@ app.post('/debug/fix-discontinued', async (req, res) => {
     try {
         const { category } = req.body;
         const db = await getDb();
-        const result = await db.collection('products').updateMany({ categories: category, status: 'discontinued' }, { $set: { status: 'active' }, $unset: { discontinuedAt: '' } });
-        res.json({ success: true, modifiedCount: result.modifiedCount });
+        const collection = db.collection('products');
+        // Only supplier-origin documents are reactivated. A manually loaded
+        // product is never touched by the scraper's maintenance paths — if one
+        // ended up discontinued, it has to be fixed from the admin, not here.
+        const result = await collection.updateMany({ categories: category, status: 'discontinued', $or: product_origin_1.SUPPLIER_ORIGIN_FILTER }, { $set: { status: 'active' }, $unset: { discontinuedAt: '' } });
+        // Documents left untouched because they are NOT from the supplier.
+        const skippedManual = await collection.countDocuments({
+            categories: category,
+            status: 'discontinued',
+            $nor: product_origin_1.SUPPLIER_ORIGIN_FILTER,
+        });
+        res.json({
+            success: true,
+            modifiedCount: result.modifiedCount,
+            skippedManualCount: skippedManual,
+            note: 'Only supplier-origin products are reactivated; manual products keep their status.',
+        });
     }
     catch (error) {
         res.status(500).json({ success: false, error: String(error) });
