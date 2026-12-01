@@ -56,6 +56,7 @@ const image_downloader_1 = require("./image-downloader");
 const types_1 = require("./types");
 const http_client_1 = require("./http-client");
 const playwright_singleton_1 = require("./playwright-singleton");
+const product_origin_1 = require("../../domain/product-origin");
 // ============================================================================
 // SLUG GENERATION UTILITIES
 // ============================================================================
@@ -125,6 +126,11 @@ exports.productRepository = {
                     changed[key] = value;
                 }
             }
+            // A document found by { externalId, supplier } IS a supplier document:
+            // its origin is set to "supplier" even if it was marked as manual.
+            if (existing.origin !== 'supplier') {
+                changed.origin = 'supplier';
+            }
             if (Object.keys(changed).length > 0) {
                 await collection.updateOne({ _id: existing._id }, { $set: { ...changed, lastSyncedAt: new Date() } });
                 return { created: false, updated: true };
@@ -141,6 +147,8 @@ exports.productRepository = {
                 slug,
                 searchName,
                 supplier: 'jotakp',
+                // Everything written by the scraper comes from the supplier.
+                origin: 'supplier',
                 status: 'active',
                 inStock: true,
                 createdAt: new Date(),
@@ -168,6 +176,8 @@ exports.productRepository = {
                 slug,
                 searchName,
                 supplier: product.supplier || 'jotakp',
+                // Everything written by the scraper comes from the supplier.
+                origin: 'supplier',
                 status: 'active',
                 inStock: true,
                 lastSyncedAt: now,
@@ -187,6 +197,12 @@ exports.productRepository = {
         if (existing.inStock === false) {
             updateOps.inStock = true;
             changes.push('inStock');
+        }
+        // A document found by { externalId, supplier } IS a supplier document:
+        // its origin is set to "supplier" even if it was marked as manual.
+        if (existing.origin !== 'supplier') {
+            updateOps.origin = 'supplier';
+            changes.push('origin');
         }
         const fieldsToCompare = [
             'name',
@@ -240,6 +256,9 @@ exports.productRepository = {
             supplier,
             externalId: { $nin: activeExternalIds },
             status: { $ne: 'discontinued' },
+            // Only supplier-origin documents are discontinued automatically.
+            // Manually loaded products are never touched by the scraper.
+            $or: product_origin_1.SUPPLIER_ORIGIN_FILTER,
         }, { $set: { status: 'discontinued', discontinuedAt: new Date(), updatedAt: new Date() } });
         return result.modifiedCount;
     },

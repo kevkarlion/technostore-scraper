@@ -331,7 +331,7 @@ Railway duerme el servicio si no recibe tráfico. Para evitar que el scheduler f
 | Método | Ruta | Descripción |
 |---|---|---|
 | `GET` | `/debug/mongo-test` | Testear conexión a MongoDB |
-| `POST` | `/debug/fix-discontinued` | Reactivar productos discontinued de una categoría |
+| `POST` | `/debug/fix-discontinued` | Reactivar productos discontinued **del proveedor** de una categoría (los de `origin: "manual"` no se reactivan) |
 | `POST` | `/debug/check-products` | Ver productos activos de una categoría |
 
 ---

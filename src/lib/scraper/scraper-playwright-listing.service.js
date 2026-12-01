@@ -56,6 +56,7 @@ const playwright_1 = require("playwright");
 const config_1 = require("./config");
 const http_client_1 = require("./http-client");
 const playwright_singleton_listing_1 = require("./playwright-singleton-listing");
+const product_origin_1 = require("../../domain/product-origin");
 // Configure Playwright to use the browsers installed in user's cache
 const PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || '/home/kriq/.cache/ms-playwright';
 // ============================================================================
@@ -464,6 +465,8 @@ class ScraperPlaywrightListingService {
                 slug,
                 searchName,
                 supplier: product.supplier || 'jotakp',
+                // Everything written by the scraper comes from the supplier.
+                origin: 'supplier',
                 status: 'active',
                 inStock: true,
                 lastSyncedAt: now,
@@ -483,6 +486,12 @@ class ScraperPlaywrightListingService {
         if (existing.inStock === false) {
             updateOps.inStock = true;
             changes.push('inStock');
+        }
+        // A document found by { externalId, supplier } IS a supplier document:
+        // its origin is set to "supplier" even if it was marked as manual.
+        if (existing.origin !== 'supplier') {
+            updateOps.origin = 'supplier';
+            changes.push('origin');
         }
         // Helper: check if a value is "empty" (scraper default, not real data)
         const isEmpty = (val) => val === undefined || val === null || val === '' || val === 0 ||
@@ -705,6 +714,9 @@ class ScraperPlaywrightListingService {
                             supplier: 'jotakp',
                             externalId: { $nin: externalIds },
                             status: { $ne: 'discontinued' },
+                            // Only supplier-origin documents are discontinued automatically.
+                            // Manually loaded products are never touched by the scraper.
+                            $or: product_origin_1.SUPPLIER_ORIGIN_FILTER,
                         }, { $set: { status: 'discontinued', discontinuedAt: new Date(), updatedAt: new Date() } });
                         if (result.modifiedCount > 0) {
                             console.log(`[Scraper] Marked ${result.modifiedCount} products as discontinued in ${cat.id}`);
