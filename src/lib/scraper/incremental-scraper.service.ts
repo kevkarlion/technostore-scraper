@@ -25,6 +25,7 @@ import { uploadProductImages } from './image-downloader';
 import { parsePrice } from './data-transformer';
 import type { AxiosInstance } from 'axios';
 import type { RawProduct } from './types';
+import { SUPPLIER_ORIGIN_FILTER } from '../../domain/product-origin';
 
 // ============================================================================
 // DATABASE — reuse server.ts singleton via (global as any).db
@@ -679,6 +680,9 @@ async function markDiscontinuedFromIds(categoryId: string, activeExternalIds: st
       supplier: 'jotakp',
       externalId: { $nin: activeExternalIds },
       status: { $ne: 'discontinued' },
+      // Only supplier-origin documents are discontinued automatically.
+      // Manually loaded products are never touched by the scraper.
+      $or: SUPPLIER_ORIGIN_FILTER,
     },
     { $set: { status: 'discontinued', discontinuedAt: new Date(), updatedAt: new Date() } },
   );

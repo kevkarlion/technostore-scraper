@@ -62,6 +62,7 @@ const http_client_1 = require("./http-client");
 const playwright_singleton_1 = require("./playwright-singleton");
 const image_downloader_1 = require("./image-downloader");
 const data_transformer_1 = require("./data-transformer");
+const product_origin_1 = require("../../domain/product-origin");
 // ============================================================================
 // DATABASE — reuse server.ts singleton via (global as any).db
 // ============================================================================
@@ -627,6 +628,9 @@ async function markDiscontinuedFromIds(categoryId, activeExternalIds) {
         supplier: 'jotakp',
         externalId: { $nin: activeExternalIds },
         status: { $ne: 'discontinued' },
+        // Only supplier-origin documents are discontinued automatically.
+        // Manually loaded products are never touched by the scraper.
+        $or: product_origin_1.SUPPLIER_ORIGIN_FILTER,
     }, { $set: { status: 'discontinued', discontinuedAt: new Date(), updatedAt: new Date() } });
     return result.modifiedCount;
 }

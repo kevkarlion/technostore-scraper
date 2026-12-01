@@ -23,6 +23,7 @@ import { createHttpClient, safeGet, delay } from './http-client';
 import type { ScraperConfig, ScraperResult, ScraperRunRequest, ScraperCategory } from './types';
 import { ScraperError } from './types';
 import { playwrightSingletonListing } from './playwright-singleton-listing';
+import { SUPPLIER_ORIGIN_FILTER } from '../../domain/product-origin';
 
 // Configure Playwright to use the browsers installed in user's cache
 const PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || '/home/kriq/.cache/ms-playwright';
@@ -520,6 +521,8 @@ export class ScraperPlaywrightListingService {
         slug,
         searchName,
         supplier: product.supplier || 'jotakp',
+        // Everything written by the scraper comes from the supplier.
+        origin: 'supplier',
         status: 'active',
         inStock: true,
         lastSyncedAt: now,
@@ -542,6 +545,13 @@ export class ScraperPlaywrightListingService {
     if (existing.inStock === false) {
       updateOps.inStock = true;
       changes.push('inStock');
+    }
+
+    // A document found by { externalId, supplier } IS a supplier document:
+    // its origin is set to "supplier" even if it was marked as manual.
+    if (existing.origin !== 'supplier') {
+      updateOps.origin = 'supplier';
+      changes.push('origin');
     }
 
     // Helper: check if a value is "empty" (scraper default, not real data)
@@ -804,6 +814,9 @@ export class ScraperPlaywrightListingService {
                 supplier: 'jotakp',
                 externalId: { $nin: externalIds },
                 status: { $ne: 'discontinued' },
+                // Only supplier-origin documents are discontinued automatically.
+                // Manually loaded products are never touched by the scraper.
+                $or: SUPPLIER_ORIGIN_FILTER,
               },
               { $set: { status: 'discontinued', discontinuedAt: new Date(), updatedAt: new Date() } },
             );

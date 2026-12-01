@@ -30,6 +30,7 @@ import { ScraperError } from './types';
 import { createHttpClient, safeGet, safePost } from './http-client';
 import { playwrightSingleton } from './playwright-singleton';
 import crypto from 'crypto';
+import { SUPPLIER_ORIGIN_FILTER } from '../../domain/product-origin';
 
 // ============================================================================
 // SLUG GENERATION UTILITIES
@@ -107,6 +108,13 @@ export const productRepository = {
           changed[key] = value;
         }
       }
+
+      // A document found by { externalId, supplier } IS a supplier document:
+      // its origin is set to "supplier" even if it was marked as manual.
+      if (existing.origin !== 'supplier') {
+        changed.origin = 'supplier';
+      }
+
       if (Object.keys(changed).length > 0) {
         await collection.updateOne(
           { _id: existing._id },
@@ -126,6 +134,8 @@ export const productRepository = {
         slug,
         searchName,
         supplier: 'jotakp',
+        // Everything written by the scraper comes from the supplier.
+        origin: 'supplier',
         status: 'active',
         inStock: true,
         createdAt: new Date(),
@@ -159,6 +169,8 @@ export const productRepository = {
         slug,
         searchName,
         supplier: product.supplier || 'jotakp',
+        // Everything written by the scraper comes from the supplier.
+        origin: 'supplier',
         status: 'active',
         inStock: true,
         lastSyncedAt: now,
@@ -181,6 +193,13 @@ export const productRepository = {
     if (existing.inStock === false) {
       updateOps.inStock = true;
       changes.push('inStock');
+    }
+
+    // A document found by { externalId, supplier } IS a supplier document:
+    // its origin is set to "supplier" even if it was marked as manual.
+    if (existing.origin !== 'supplier') {
+      updateOps.origin = 'supplier';
+      changes.push('origin');
     }
 
     const fieldsToCompare = [
@@ -248,6 +267,9 @@ export const productRepository = {
         supplier,
         externalId: { $nin: activeExternalIds },
         status: { $ne: 'discontinued' },
+        // Only supplier-origin documents are discontinued automatically.
+        // Manually loaded products are never touched by the scraper.
+        $or: SUPPLIER_ORIGIN_FILTER,
       },
       { $set: { status: 'discontinued', discontinuedAt: new Date(), updatedAt: new Date() } },
     );
